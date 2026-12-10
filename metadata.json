@@ -1,13 +1,12 @@
 {
-  "name": "Draw on Screenshot",
+  "name": "Draw on Screenshot · GNOME 46",
   "description": "Annotate directly on GNOME's native screenshot UI, Lightshot style. Tools: pen, line, arrow, rectangle, ellipse, highlighter, text, an auto-incrementing counter bubble and a pixelate tool for hiding sensitive regions, with a configurable colour palette, adjustable stroke width, undo/redo and configurable keyboard shortcuts. Annotations are composited into the saved PNG.\n\nClipboard access: like the native screenshot UI, the finished image is copied to the clipboard so it can be pasted straight away. The extension only writes the image it just produced; it never reads the clipboard and never sends its contents anywhere.",
   "uuid": "draw-on-screenshot@ricardojparram",
   "shell-version": [
-    "48",
-    "49",
-    "50"
+    "46"
   ],
   "gettext-domain": "draw-on-screenshot",
-  "url": "https://github.com/ricardojparram/draw-on-screenshot-gnome-extension",
-  "settings-schema": "org.gnome.shell.extensions.draw-on-screenshot"
+  "url": "https://github.com/Julian901/draw-on-screenshot-gnome46",
+  "settings-schema": "org.gnome.shell.extensions.draw-on-screenshot",
+  "version": 1
 }

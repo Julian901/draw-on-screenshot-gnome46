@@ -102,7 +102,7 @@ export const DrawingToolbar = GObject.registerClass({
     _init(model, iconsPath = null, prefs = {}, tooltips = null, params = {}) {
         super._init({
             style_class: 'screenshot-ui-panel screenshot-draw-toolbar bms-popup-blur-target',
-            orientation: Clutter.Orientation.HORIZONTAL,
+            vertical: false,
             x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
             x_expand: false,
@@ -231,7 +231,7 @@ export const DrawingToolbar = GObject.registerClass({
             // del stage y lo posiciona, para que abrirlo no reacomode la barra.
             this._colorPopover = new St.BoxLayout({
                 style_class: 'screenshot-ui-panel screenshot-draw-color-popover bms-popup-blur-target',
-                orientation: Clutter.Orientation.HORIZONTAL,
+                vertical: false,
                 visible: false,
                 reactive: true,
                 offscreen_redirect: Clutter.OffscreenRedirect.AUTOMATIC_FOR_OPACITY,
@@ -286,7 +286,7 @@ export const DrawingToolbar = GObject.registerClass({
         // --- 4. Grosor de trazo ---
         if (this._prefs.showSizeStepper !== false) {
             const sizeContainer = new St.BoxLayout({
-                orientation: Clutter.Orientation.HORIZONTAL,
+                vertical: false,
                 y_align: Clutter.ActorAlign.CENTER,
                 style_class: 'screenshot-draw-size-stepper',
                 reactive: true,

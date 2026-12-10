@@ -18,6 +18,10 @@ import { ScreenshotCompositor } from './core/compositor.js';
 import { parseAccelerator, acceleratorMatches } from './core/settings.js';
 import { logError, logWarning, logDebug } from './core/log.js';
 
+Gio._promisify(Gio.File.prototype, 'create_async', 'create_finish');
+Gio._promisify(Gio.OutputStream.prototype, 'write_all_async', 'write_all_finish');
+Gio._promisify(Gio.OutputStream.prototype, 'close_async', 'close_finish');
+
 /**
  * Separación vertical, en px lógicos, entre el borde superior del panel nativo y
  * la barra de dibujo. El botón de cerrar mide 32 px y sobresale unos 24 px por
@@ -416,7 +420,11 @@ export class ScreenshotPatcher {
             this._model.hasActiveTool() &&
             this._drawingCanvas &&
             event.get_button() === Clutter.BUTTON_PRIMARY) {
-            const target = event.get_source?.() ?? null;
+            // Clutter 14 events do not reliably expose their source actor.
+            // Pick at the pointer position so native controls keep receiving clicks.
+            const [x, y] = event.get_coords();
+            const target = event.get_source?.() ??
+                global.stage.get_actor_at_pos(Clutter.PickMode.REACTIVE, x, y);
             const popover = this._toolbar?.colorPopover;
             if (target === this._drawingCanvas ||
                 (target && target !== ui._primaryMonitorBin && ui._primaryMonitorBin?.contains(target)) ||
@@ -965,7 +973,7 @@ export class ScreenshotPatcher {
                     global.display.get_sound_player().play_from_theme(
                         'screen-capture', _('Screenshot taken'), null);
 
-                    file = self._storeScreenshot(bytes, pixbuf);
+                    file = await self._storeScreenshot(bytes, pixbuf);
                 } else if (this._windowButton.checked) {
                     const window = this._windowSelectors
                         .flatMap(selector => selector.windows())
@@ -1006,7 +1014,7 @@ export class ScreenshotPatcher {
                     global.display.get_sound_player().play_from_theme(
                         'screen-capture', _('Screenshot taken'), null);
 
-                    file = self._storeScreenshot(bytes, pixbuf);
+                    file = await self._storeScreenshot(bytes, pixbuf);
                 }
             } catch (e) {
                 // Nunca perder la captura por un fallo al estampar las
@@ -1021,7 +1029,7 @@ export class ScreenshotPatcher {
         };
     }
 
-    _storeScreenshot(bytes, pixbuf) {
+    async _storeScreenshot(bytes, pixbuf) {
         // Acceso al portapapeles: se ESCRIBE la captura recién tomada, nunca se
         // lee. Reproduce el comportamiento del guardado nativo del Shell, que
         // deja la imagen lista para pegar; sin esto la extensión rompería una
@@ -1059,9 +1067,12 @@ export class ScreenshotPatcher {
                 ]));
 
                 try {
-                    const stream = file.create(Gio.FileCreateFlags.NONE, null);
-                    stream.write_bytes(bytes, null);
-                    stream.close(null);
+                    const stream = await file.create_async(Gio.FileCreateFlags.NONE, GLib.PRIORITY_DEFAULT, null);
+                    try {
+                        await stream.write_all_async(bytes.get_data(), GLib.PRIORITY_DEFAULT, null);
+                    } finally {
+                        await stream.close_async(GLib.PRIORITY_DEFAULT, null);
+                    }
                     break;
                 } catch (e) {
                     if (!e.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.EXISTS)) {
@@ -1074,11 +1085,9 @@ export class ScreenshotPatcher {
         }
 
         try {
-            const coglContext = global.stage.context.get_backend().get_cogl_context();
             const pixels = pixbuf.read_pixel_bytes();
             const content = St.ImageContent.new_with_preferred_size(pixbuf.width, pixbuf.height);
             content.set_bytes(
-                coglContext,
                 pixels,
                 Cogl.PixelFormat.RGBA_8888,
                 pixbuf.width,

@@ -407,14 +407,18 @@ export const DrawingCanvas = GObject.registerClass({
             this._syncCursor();
             // Si el modelo descartó el trazo en curso (deshacer, cambio de
             // herramienta), el gesto de arrastre deja de ser válido.
+            // `draw-ended` devuelve la opacidad del panel: sin emitirla se
+            // quedaba atenuado hasta cerrar la captura.
             if (this._isDrawing && !this._model.currentStroke) {
                 this._isDrawing = false;
                 this._releaseDragGrab();
+                this.emit('draw-ended');
             }
             if (this._draggingText &&
                 !this._model.strokes.includes(this._draggingText.stroke)) {
                 this._draggingText = null;
                 this._releaseDragGrab();
+                this.emit('draw-ended');
             }
             this.queue_repaint();
         };
@@ -452,6 +456,10 @@ export const DrawingCanvas = GObject.registerClass({
             this._renderToolPreview(cr, offsetX, offsetY);
         } catch (err) {
             logError('Fallo al repintar el lienzo', err);
+        } finally {
+            // Sin esto GJS retiene una superficie del tamaño de la pantalla por
+            // cada repintado hasta que pasa el recolector de basura.
+            cr.$dispose();
         }
     }
 
@@ -828,6 +836,11 @@ export const DrawingCanvas = GObject.registerClass({
         if (![ex, ey, cx, cy].every(Number.isFinite)) return [0, 0];
 
         return [cx - ex, cy - ey];
+    }
+
+    /** Estampa el texto que se está escribiendo, si lo hay. */
+    commitTextEntry() {
+        this._commitTextEntry();
     }
 
     _commitTextEntry() {

@@ -89,8 +89,9 @@ export class ScreenshotCompositor {
         const width = basePixbuf.get_width();
         const height = basePixbuf.get_height();
 
-        for (const stroke of model.strokes) {
-            if (stroke.tool !== ToolType.PIXELATE) continue;
+        // The stroke still being dragged counts too: Enter can save mid-drag.
+        for (const stroke of [...model.strokes, model.currentStroke]) {
+            if (stroke?.tool !== ToolType.PIXELATE) continue;
             const { start, end } = stroke;
             if (!start || !end) continue;
 
@@ -114,17 +115,19 @@ export class ScreenshotCompositor {
             const smallW = Math.max(1, Math.round(w / block));
             const smallH = Math.max(1, Math.round(h / block));
 
+            const region = basePixbuf.new_subpixbuf(x0, y0, w, h);
             try {
-                const region = basePixbuf.new_subpixbuf(x0, y0, w, h);
                 const shrunk = region.scale_simple(
                     smallW, smallH, GdkPixbuf.InterpType.BILINEAR);
                 const mosaic = shrunk?.scale_simple(
                     w, h, GdkPixbuf.InterpType.NEAREST);
-                if (!mosaic) continue;
+                if (!mosaic) throw new Error('scale_simple returned null');
 
                 mosaic.copy_area(0, 0, w, h, basePixbuf, x0, y0);
             } catch (e) {
-                logWarning('No se pudo pixelar una región; se deja sin censurar.');
+                // Never leave the region readable: the user marked it as private.
+                logWarning('No se pudo pixelar una región; se tapa en negro.');
+                region.fill(0x000000ff);
             }
         }
     }

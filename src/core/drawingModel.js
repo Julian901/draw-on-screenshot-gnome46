@@ -83,6 +83,8 @@ export class DrawingModel {
         this.counterStart = 1;
         this.pixelateBlock = 4;
         this._redoStack = [];
+        /** Strokes removed by the last clear(), so that undo can bring them back. */
+        this._cleared = null;
         this._listeners = new Set();
     }
 
@@ -414,6 +416,10 @@ export class DrawingModel {
             this.currentStroke = null;
         } else if (this.strokes.length > 0) {
             this._redoStack.push(this.strokes.pop());
+        } else if (this._cleared) {
+            this.strokes = this._cleared;
+            this._cleared = null;
+            this._redoStack = [];
         }
         this._notify();
     }
@@ -425,7 +431,7 @@ export class DrawingModel {
     }
 
     canUndo() {
-        return this.strokes.length > 0 || this.currentStroke !== null;
+        return this.strokes.length > 0 || this.currentStroke !== null || this._cleared !== null;
     }
 
     canRedo() {
@@ -433,12 +439,13 @@ export class DrawingModel {
     }
 
     /**
-     * Vacía el lienzo. Los trazos quedan en la pila de rehacer, en orden inverso,
-     * de modo que rehacer los restituye uno a uno en su orden original de pintado.
+     * Empties the canvas. The next undo restores every stroke at once, which is
+     * what the tooltip of the button promises.
      */
     clear() {
         if (this.strokes.length > 0) {
-            this._redoStack = [...this.strokes].reverse();
+            this._cleared = this.strokes;
+            this._redoStack = [];
         }
         this.strokes = [];
         this.currentStroke = null;
@@ -450,6 +457,7 @@ export class DrawingModel {
         this.strokes = [];
         this.currentStroke = null;
         this._redoStack = [];
+        this._cleared = null;
         this.activeTool = null;
         if (Number.isFinite(this.defaultWidth)) {
             this.activeWidth = this.defaultWidth;
@@ -463,6 +471,7 @@ export class DrawingModel {
 
     /** ¿Hay algo que el compositor final tenga que estampar sobre el pixbuf? */
     hasPixelateStrokes() {
-        return this.strokes.some(s => s.tool === ToolType.PIXELATE);
+        return this.strokes.some(s => s.tool === ToolType.PIXELATE) ||
+            this.currentStroke?.tool === ToolType.PIXELATE;
     }
 }

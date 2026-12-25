@@ -112,6 +112,7 @@ export class ScreenshotPatcher {
         this._uiHandlers = [];
         this._retryId = null;
         this._canPatchSave = false;
+        this._sessionOpen = false;
 
         this._origOpen = null;
         this._origClose = null;
@@ -139,7 +140,8 @@ export class ScreenshotPatcher {
         // haya construido screenshotUI. Reintentar en vez de quedarse inerte.
         if (!ui) {
             if (this._retryId) return;
-            this._retryId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            // Un temporizador y no un idle: el idle giraría al 100 % de CPU.
+            this._retryId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 200, () => {
                 this._retryId = null;
                 if (Main.screenshotUI) {
                     this.enable();
@@ -882,9 +884,14 @@ export class ScreenshotPatcher {
 
         this._origOpen = ui.open;
         ui.open = async function (mode) {
-            self._model.reset();
-            self._toolbar?.closePopover();
-            self._drawingCanvas?.cancelTextEntry();
+            // Impr Pant con la interfaz ya abierta vuelve a llamar a open(): el
+            // Shell conserva la captura, así que las anotaciones también.
+            if (!self._sessionOpen) {
+                self._model.reset();
+                self._toolbar?.closePopover();
+                self._drawingCanvas?.cancelTextEntry();
+            }
+            self._sessionOpen = true;
 
             if (self._toolbar) {
                 self._toolbar.visible = true;
@@ -908,7 +915,8 @@ export class ScreenshotPatcher {
         };
 
         this._origClose = ui.close;
-        ui.close = function () {
+        ui.close = function (...args) {
+            self._sessionOpen = false;
             self._disconnectStageHandlers();
 
             self._tooltips?.hide();
@@ -921,13 +929,16 @@ export class ScreenshotPatcher {
             if (self._drawingCanvas) self._drawingCanvas.visible = false;
             self._restoreMenuOpacity();
 
-            return self._origClose.call(this);
+            return self._origClose.apply(this, args);
         };
 
         if (!this._canPatchSave) return;
 
         this._origSaveScreenshot = ui._saveScreenshot;
         ui._saveScreenshot = async function () {
+            // Lo que se estaba escribiendo también cuenta como anotación.
+            self._drawingCanvas?.commitTextEntry();
+
             if (!self._model.hasStrokes()) {
                 return self._origSaveScreenshot.call(this);
             }
@@ -1017,6 +1028,14 @@ export class ScreenshotPatcher {
                     file = await self._storeScreenshot(bytes, pixbuf);
                 }
             } catch (e) {
+                // Con zonas pixeladas NO se recurre a la captura nativa: saldría
+                // a disco y al portapapeles justo lo que se quiso ocultar.
+                if (self._model.hasPixelateStrokes()) {
+                    logError('Fallo al componer las anotaciones; no se guarda por las zonas pixeladas', e);
+                    Main.notifyError(_('Screenshot not saved'),
+                        _('The hidden areas could not be applied, so the image was discarded.'));
+                    return;
+                }
                 // Nunca perder la captura por un fallo al estampar las
                 // anotaciones: se descarta el dibujo y se guarda la nativa.
                 logError('Fallo al componer las anotaciones; se guarda la captura sin ellas', e);
